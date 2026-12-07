@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>追加登録 - KANA English</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F7F6F3;
+      --card: #FFFFFF;
+      --primary: #3B7A57;
+      --primary-light: #E8F0EB;
+      --text: #2C2C2C;
+      --text-light: #6B6B6B;
+      --error: #C0392B;
+      --error-bg: #FDEDEB;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Zen Maru Gothic', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 36px 24px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+    }
+    .spinner {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 20px;
+      border: 4px solid var(--primary-light);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    p { font-size: 14px; color: var(--text-light); line-height: 1.7; }
+    .error { display: none; }
+    .error h1 { color: var(--error); }
+    .error .box {
+      background: var(--error-bg);
+      color: var(--error);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 13px;
+      margin: 16px 0;
+      word-break: break-all;
+    }
+    button {
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      color: white;
+      background: var(--primary);
+      border: none;
+      border-radius: 10px;
+      padding: 12px 24px;
+      width: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- Shown the instant the page opens, before any script runs. -->
+  <div class="card" id="loading">
+    <div class="spinner"></div>
+    <h1>登録フォームを開いています</h1>
+    <p>そのまま少しお待ちください。</p>
+  </div>
+
+  <div class="card error" id="error">
+    <h1>フォームを開けませんでした</h1>
+    <p>通信状況をご確認のうえ、もう一度お試しください。<br>解決しない場合は教室までご連絡ください。</p>
+    <div class="box" id="errorDetail"></div>
+    <button onclick="location.reload()">もう一度試す</button>
+  </div>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="config.js"></script>
+  <script>
+    // 追加登録: opens the registration form with the parent's LINE ID
+    // already filled in. No chat message, no waiting for a reply.
+    // The two settings live in config.js, so this file never needs editing.
+    const CONFIG = window.KANA_ADDREG_CONFIG || null;
+
+    const LINE_ID_PATTERN = /U[0-9a-f]{32}/;
+
+    function fail(detail) {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('error').style.display = 'block';
+      document.getElementById('errorDetail').textContent = detail;
+    }
+
+    async function openForm() {
+      if (!CONFIG) {
+        fail('config.js が見つかりません。index.html と同じ場所にアップロードしてください。');
+        return;
+      }
+      if (String(CONFIG.LIFF_ID).indexOf('PASTE') === 0 || String(CONFIG.FORM_LINK).indexOf('PASTE') === 0) {
+        fail('config.js の設定が未入力です（LIFF_ID / FORM_LINK）');
+        return;
+      }
+      if (!LINE_ID_PATTERN.test(CONFIG.FORM_LINK)) {
+        fail('FORM_LINK にLINE IDが含まれていません。テストで届いたリンクをそのまま貼り付けてください。');
+        return;
+      }
+
+      try {
+        await liff.init({ liffId: CONFIG.LIFF_ID });
+      } catch (err) {
+        fail('LIFF init: ' + (err && err.message ? err.message : err));
+        return;
+      }
+
+      if (!liff.isLoggedIn()) {
+        liff.login({ redirectUri: location.href });
+        return;
+      }
+
+      let userId = '';
+      try {
+        // Faster than getProfile(): read straight from the login token.
+        const decoded = liff.getDecodedIDToken && liff.getDecodedIDToken();
+        if (decoded && decoded.sub) userId = decoded.sub;
+        if (!userId) userId = (await liff.getProfile()).userId;
+      } catch (err) {
+        fail('LINE ID: ' + (err && err.message ? err.message : err));
+        return;
+      }
+
+      if (!LINE_ID_PATTERN.test(userId)) {
+        fail('LINE IDを取得できませんでした');
+        return;
+      }
+
+      // replace(), not assign(): pressing Back closes the page instead of
+      // landing on this spinner again.
+      location.replace(CONFIG.FORM_LINK.replace(LINE_ID_PATTERN, userId));
+    }
+
+    openForm();
+  </script>
+</body>
+</html>
